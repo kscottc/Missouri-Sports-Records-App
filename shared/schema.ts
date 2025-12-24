@@ -1,4 +1,4 @@
-import { sql, relations } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { pgTable, text, varchar, integer, timestamp, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -56,10 +56,6 @@ export const cachedSchools = pgTable("cached_schools", {
   logoUrl: text("logo_url"),
   lastVerified: timestamp("last_verified").defaultNow().notNull(),
 });
-
-// Relations
-export const schoolListsRelations = relations(schoolLists, ({ }) => ({}));
-export const cachedSchoolsRelations = relations(cachedSchools, ({ }) => ({}));
 
 // Zod schemas
 export const insertSchoolListSchema = createInsertSchema(schoolLists).omit({

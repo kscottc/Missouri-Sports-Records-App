@@ -7,7 +7,7 @@ import {
   type InsertCachedSchool
 } from "@shared/schema";
 import { db } from "./db";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 export interface IStorage {
   // School Lists
@@ -67,8 +67,7 @@ export class DatabaseStorage implements IStorage {
 
   async getCachedSchools(ids: number[]): Promise<CachedSchool[]> {
     if (ids.length === 0) return [];
-    const schools = await db.select().from(cachedSchools);
-    return schools.filter(s => ids.includes(s.id));
+    return db.select().from(cachedSchools).where(inArray(cachedSchools.id, ids));
   }
 
   async upsertCachedSchool(school: InsertCachedSchool): Promise<CachedSchool> {

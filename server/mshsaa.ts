@@ -1,13 +1,31 @@
+/**
+ * MSHSAA (Missouri State High School Activities Association) Data Scraper
+ * 
+ * This module fetches and parses school standings and schedule data from the MSHSAA website.
+ * 
+ * Data Flow:
+ * 1. School Search: Uses a static list of known Missouri schools for fast, reliable search
+ * 2. Standings: Scrapes district standings pages for W-L records, points, and statistics
+ * 3. Schedules: Parses game-by-game results to compute conference records
+ * 
+ * Key MSHSAA URL Patterns:
+ * - District Standings: /MySchool/DistrictStandings.aspx?s={schoolId}&alg={sportId}
+ * - Schedule: /MySchool/Schedule.aspx?s={schoolId}&alg={sportId}
+ * 
+ * Rate Limiting: 200ms minimum between requests to avoid overwhelming MSHSAA servers
+ * Caching: 5-minute TTL on all fetched pages to reduce duplicate requests
+ */
+
 import * as cheerio from "cheerio";
 import type { SchoolSearchResult, SchoolStanding, GameResult, ConferenceRecord } from "@shared/schema";
 
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
-// Simple in-memory cache for MSHSAA requests
-const requestCache = new Map<string, { data: any; timestamp: number }>();
+// In-memory cache for MSHSAA responses (reduces duplicate network requests)
+const requestCache = new Map<string, { data: string; timestamp: number }>();
 const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
-// Rate limiting
+// Rate limiting to prevent overwhelming MSHSAA servers
 let lastRequestTime = 0;
 const MIN_REQUEST_INTERVAL = 200; // 200ms between requests
 
@@ -195,20 +213,32 @@ export async function searchSchools(query: string): Promise<SchoolSearchResult[]
   return localResults.slice(0, 20);
 }
 
+/**
+ * Fetches standings data for a single school from MSHSAA district standings page.
+ * 
+ * Parsing Strategy:
+ * 1. Primary: Parse district standings table using hidden hfSchoolID inputs to identify rows
+ * 2. Fallback: Extract basic W-L record from schedule page title/header
+ * 3. Last resort: Return school info from known schools list with zero stats
+ * 
+ * Table Structure (varies by district):
+ * - Format A: School | PF | PA | PPG | OPPG | Wins | Losses | Win%
+ * - Format B: School | PF | PA | PPG | OPPG | Wins | Losses | Ties | Win%
+ * Win% column is identified by searching for '%' character to handle both formats.
+ */
 export async function fetchSchoolStandings(
   schoolId: number,
   sportId: number,
   level: string = "Varsity"
 ): Promise<SchoolStanding | null> {
   try {
-    // Fetch the district standings page for this school - it contains aggregated stats
     const districtUrl = `https://www.mshsaa.org/MySchool/DistrictStandings.aspx?s=${schoolId}&alg=${sportId}`;
     const districtHtml = await cachedFetch(districtUrl);
     
     if (districtHtml) {
       const $ = cheerio.load(districtHtml);
       
-      // Find all table rows with hidden school ID inputs
+      // Find rows with hidden school ID inputs matching our target school
       const rows = $("tr").filter((_, el) => {
         const hiddenInput = $(el).find("input[type='hidden'][id*='hfSchoolID']");
         if (hiddenInput.length) {
@@ -342,6 +372,17 @@ export async function fetchSchoolStandings(
   }
 }
 
+/**
+ * Fetches game-by-game schedule results for a school.
+ * Used to compute conference records by filtering games against list opponents.
+ * 
+ * Schedule Row Structure:
+ * - Game rows have IDs like "rptActivitySchedule_ctl##_trItem"
+ * - data-level attribute: "1" = High School (Varsity/JV), "2" = Junior High
+ * - Opponent link contains school ID in href: Schedule.aspx?s={opponentId}
+ * - Outcome cell (tdOutcome): "W" or "L"
+ * - Score cell (tdScoreTime): "XX-YY" format
+ */
 export async function fetchSchoolSchedule(
   schoolId: number,
   sportId: number,
@@ -358,9 +399,7 @@ export async function fetchSchoolSchedule(
     const $ = cheerio.load(scheduleHtml);
     const games: GameResult[] = [];
     
-    // Map level names to MSHSAA data-level values
-    // data-level="1" = High School (Varsity/JV)
-    // data-level="2" = Junior High
+    // Map level to MSHSAA data-level attribute values
     const dataLevel = level === "Junior High" ? "2" : "1";
     
     // Find game rows - they have IDs like rptActivitySchedule_ctl##_trItem
@@ -430,6 +469,10 @@ export async function fetchSchoolSchedule(
   }
 }
 
+/**
+ * Computes conference record by filtering games to only those against teams in the list.
+ * A "conference" game is any game where the opponent's school ID exists in the provided list.
+ */
 function computeConferenceRecord(
   games: GameResult[],
   conferenceSchoolIds: number[]
@@ -446,6 +489,15 @@ function computeConferenceRecord(
   };
 }
 
+/**
+ * Fetches standings and schedules for multiple schools, computing conference records.
+ * 
+ * Pipeline:
+ * 1. Batch fetch standings and schedules (3 schools at a time with 500ms delays)
+ * 2. Aggregate schedules by school
+ * 3. Compute conference records for each school (games vs other schools in list)
+ * 4. Sort results by overall win percentage
+ */
 export async function fetchMultipleSchoolStandings(
   schoolIds: number[],
   sportId: number,
@@ -454,7 +506,6 @@ export async function fetchMultipleSchoolStandings(
   const results: SchoolStanding[] = [];
   const schedulesBySchool = new Map<number, GameResult[]>();
   
-  // Fetch standings and schedules in small batches with delays
   const batchSize = 3;
   for (let i = 0; i < schoolIds.length; i += batchSize) {
     const batch = schoolIds.slice(i, i + batchSize);
