@@ -78,6 +78,24 @@ export type InsertSchoolList = z.infer<typeof insertSchoolListSchema>;
 export type CachedSchool = typeof cachedSchools.$inferSelect;
 export type InsertCachedSchool = z.infer<typeof insertCachedSchoolSchema>;
 
+// Game result from schedule parsing
+export interface GameResult {
+  opponentId: number;
+  opponentName: string;
+  isWin: boolean;
+  pointsFor: number;
+  pointsAgainst: number;
+  date?: string;
+}
+
+// Conference record (games against teams in the same list)
+export interface ConferenceRecord {
+  wins: number;
+  losses: number;
+  pointsFor: number;
+  pointsAgainst: number;
+}
+
 // Frontend-only types for standings data
 export interface SchoolStanding {
   schoolId: number;
@@ -91,6 +109,7 @@ export interface SchoolStanding {
   wins: number;
   losses: number;
   winPercentage: number;
+  conferenceRecord?: ConferenceRecord;
 }
 
 export interface SchoolSearchResult {

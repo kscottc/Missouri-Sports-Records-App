@@ -1,5 +1,5 @@
 import * as cheerio from "cheerio";
-import type { SchoolSearchResult, SchoolStanding } from "@shared/schema";
+import type { SchoolSearchResult, SchoolStanding, GameResult, ConferenceRecord } from "@shared/schema";
 
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
@@ -342,31 +342,151 @@ export async function fetchSchoolStandings(
   }
 }
 
+export async function fetchSchoolSchedule(
+  schoolId: number,
+  sportId: number,
+  level: string = "Varsity"
+): Promise<GameResult[]> {
+  try {
+    const scheduleUrl = `https://www.mshsaa.org/MySchool/Schedule.aspx?s=${schoolId}&alg=${sportId}`;
+    const scheduleHtml = await cachedFetch(scheduleUrl);
+    
+    if (!scheduleHtml) {
+      return [];
+    }
+    
+    const $ = cheerio.load(scheduleHtml);
+    const games: GameResult[] = [];
+    
+    // Map level names to MSHSAA data-level values
+    // data-level="1" = High School (Varsity/JV)
+    // data-level="2" = Junior High
+    const dataLevel = level === "Junior High" ? "2" : "1";
+    
+    // Find game rows - they have IDs like rptActivitySchedule_ctl##_trItem
+    // Filter by data-level attribute
+    $(`tr[id*='rptActivitySchedule'][id*='trItem'][data-level='${dataLevel}']`).each((_, row) => {
+      const $row = $(row);
+      
+      // Get opponent info from link
+      const opponentLink = $row.find("a[id*='aOpponent']");
+      if (!opponentLink.length) return;
+      
+      const href = opponentLink.attr("href") || "";
+      const opponentIdMatch = href.match(/Schedule\.aspx\?s=(\d+)/);
+      if (!opponentIdMatch) return;
+      
+      const opponentId = parseInt(opponentIdMatch[1]);
+      const opponentName = opponentLink.text().trim();
+      
+      // Get outcome (W or L)
+      const outcomeCell = $row.find("td[id*='tdOutcome']");
+      const outcomeText = outcomeCell.text().trim().toUpperCase();
+      
+      // Skip games without results (upcoming games)
+      if (!outcomeText.includes('W') && !outcomeText.includes('L')) return;
+      
+      const isWin = outcomeText.includes('W');
+      
+      // Get score
+      const scoreCell = $row.find("td[id*='tdScoreTime']");
+      const scoreText = scoreCell.text().trim();
+      const scoreMatch = scoreText.match(/(\d+)\s*-\s*(\d+)/);
+      
+      let pointsFor = 0;
+      let pointsAgainst = 0;
+      
+      if (scoreMatch) {
+        const score1 = parseInt(scoreMatch[1]);
+        const score2 = parseInt(scoreMatch[2]);
+        // Higher score is winner's points
+        if (isWin) {
+          pointsFor = Math.max(score1, score2);
+          pointsAgainst = Math.min(score1, score2);
+        } else {
+          pointsFor = Math.min(score1, score2);
+          pointsAgainst = Math.max(score1, score2);
+        }
+      }
+      
+      // Get date
+      const dateCell = $row.find("td.gamedate");
+      const date = dateCell.text().trim().replace(/[^\d\/]/g, '');
+      
+      games.push({
+        opponentId,
+        opponentName,
+        isWin,
+        pointsFor,
+        pointsAgainst,
+        date: date || undefined,
+      });
+    });
+    
+    return games;
+  } catch (error) {
+    console.error(`Error fetching schedule for school ${schoolId}:`, error);
+    return [];
+  }
+}
+
+function computeConferenceRecord(
+  games: GameResult[],
+  conferenceSchoolIds: number[]
+): ConferenceRecord {
+  const conferenceGames = games.filter(game => 
+    conferenceSchoolIds.includes(game.opponentId)
+  );
+  
+  return {
+    wins: conferenceGames.filter(g => g.isWin).length,
+    losses: conferenceGames.filter(g => !g.isWin).length,
+    pointsFor: conferenceGames.reduce((sum, g) => sum + g.pointsFor, 0),
+    pointsAgainst: conferenceGames.reduce((sum, g) => sum + g.pointsAgainst, 0),
+  };
+}
+
 export async function fetchMultipleSchoolStandings(
   schoolIds: number[],
   sportId: number,
   level: string = "Varsity"
 ): Promise<SchoolStanding[]> {
   const results: SchoolStanding[] = [];
+  const schedulesBySchool = new Map<number, GameResult[]>();
   
-  // Fetch in small batches with delays to be respectful
+  // Fetch standings and schedules in small batches with delays
   const batchSize = 3;
   for (let i = 0; i < schoolIds.length; i += batchSize) {
     const batch = schoolIds.slice(i, i + batchSize);
+    
+    // Fetch both standings and schedules in parallel for each school
     const batchResults = await Promise.all(
-      batch.map(id => fetchSchoolStandings(id, sportId, level))
+      batch.map(async (id) => {
+        const [standing, schedule] = await Promise.all([
+          fetchSchoolStandings(id, sportId, level),
+          fetchSchoolSchedule(id, sportId, level),
+        ]);
+        return { id, standing, schedule };
+      })
     );
     
-    for (const result of batchResults) {
-      if (result) {
-        results.push(result);
+    for (const { id, standing, schedule } of batchResults) {
+      if (standing) {
+        results.push(standing);
       }
+      schedulesBySchool.set(id, schedule);
     }
     
     // Delay between batches
     if (i + batchSize < schoolIds.length) {
       await new Promise(resolve => setTimeout(resolve, 500));
     }
+  }
+  
+  // Compute conference records for each school
+  for (const standing of results) {
+    const schedule = schedulesBySchool.get(standing.schoolId) || [];
+    standing.conferenceRecord = computeConferenceRecord(schedule, schoolIds);
   }
   
   // Sort by win percentage descending

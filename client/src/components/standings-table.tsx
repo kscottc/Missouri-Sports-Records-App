@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { SchoolStanding } from "@shared/schema";
 
-type SortField = "schoolName" | "wins" | "losses" | "winPercentage" | "pointsFor" | "pointsAgainst" | "ppg" | "oppg";
+type SortField = "schoolName" | "wins" | "losses" | "winPercentage" | "confWins" | "confLosses" | "pointsFor" | "pointsAgainst" | "ppg" | "oppg";
 type SortDirection = "asc" | "desc";
 
 interface StandingsTableProps {
@@ -36,8 +36,19 @@ export function StandingsTable({
 
   const sortedStandings = useMemo(() => {
     return [...standings].sort((a, b) => {
-      let aVal: number | string = a[sortField];
-      let bVal: number | string = b[sortField];
+      let aVal: number | string;
+      let bVal: number | string;
+      
+      if (sortField === "confWins") {
+        aVal = a.conferenceRecord?.wins ?? 0;
+        bVal = b.conferenceRecord?.wins ?? 0;
+      } else if (sortField === "confLosses") {
+        aVal = a.conferenceRecord?.losses ?? 0;
+        bVal = b.conferenceRecord?.losses ?? 0;
+      } else {
+        aVal = a[sortField];
+        bVal = b[sortField];
+      }
       
       if (typeof aVal === "string" && typeof bVal === "string") {
         return sortDirection === "asc" 
@@ -185,6 +196,28 @@ export function StandingsTable({
                   <Button
                     variant="ghost"
                     className="p-0 h-auto font-medium hover:bg-transparent"
+                    onClick={() => handleSort("confWins")}
+                    data-testid="sort-conf-wins"
+                  >
+                    Conf W
+                    <SortIcon field="confWins" />
+                  </Button>
+                </TableHead>
+                <TableHead className="text-right">
+                  <Button
+                    variant="ghost"
+                    className="p-0 h-auto font-medium hover:bg-transparent"
+                    onClick={() => handleSort("confLosses")}
+                    data-testid="sort-conf-losses"
+                  >
+                    Conf L
+                    <SortIcon field="confLosses" />
+                  </Button>
+                </TableHead>
+                <TableHead className="text-right">
+                  <Button
+                    variant="ghost"
+                    className="p-0 h-auto font-medium hover:bg-transparent"
                     onClick={() => handleSort("pointsFor")}
                     data-testid="sort-pf"
                   >
@@ -261,6 +294,12 @@ export function StandingsTable({
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums font-medium">
                     {standing.winPercentage.toFixed(1)}%
+                  </TableCell>
+                  <TableCell className="text-right font-mono tabular-nums text-muted-foreground">
+                    {standing.conferenceRecord?.wins ?? 0}
+                  </TableCell>
+                  <TableCell className="text-right font-mono tabular-nums text-muted-foreground">
+                    {standing.conferenceRecord?.losses ?? 0}
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">
                     {standing.pointsFor}
