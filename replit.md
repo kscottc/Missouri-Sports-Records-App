@@ -59,6 +59,10 @@ shared/
 ```
 
 ## Recent Changes
+- 2024-12-24: Fixed school ID mappings (Drexel=275, Liberal=342) in KNOWN_SCHOOLS
+- 2024-12-24: Fixed win percentage parsing to handle variable table structures (with/without ties column)
+- 2024-12-24: Improved scraper to use hidden school ID inputs for accurate data matching
+- 2024-12-24: Added missing WEMO conference schools (Jasper ID 327, Midway ID 367)
 - 2024-12-24: Added manual school ID entry feature
 - 2024-12-24: Improved MSHSAA scraping with cheerio, caching, rate limiting
 - 2024-12-24: Built complete frontend with dashboard, list management, standings
