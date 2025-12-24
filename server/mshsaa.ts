@@ -222,10 +222,12 @@ export async function fetchSchoolStandings(
         const row = $(rows[0]);
         const cells = row.find("td");
         
-        if (cells.length >= 8) {
-          // Table format: School | PF | PA | PPG | OPPG | Wins | Losses | Ties | Win%
+        if (cells.length >= 7) {
+          // Table format varies by district:
+          // Format A: School | PF | PA | PPG | OPPG | Wins | Losses | Win%
+          // Format B: School | PF | PA | PPG | OPPG | Wins | Losses | Ties | Win%
           const schoolCell = $(cells[0]);
-          const name = schoolCell.find("a").text().trim();
+          const name = schoolCell.find("a").text().trim() || schoolCell.text().trim().replace(/\s+/g, ' ');
           const logoImg = schoolCell.find("img");
           const logoUrl = logoImg.attr("src") 
             ? (logoImg.attr("src")?.startsWith('http') 
@@ -239,9 +241,21 @@ export async function fetchSchoolStandings(
           const oppg = parseFloat($(cells[4]).text().trim()) || 0;
           const wins = parseInt($(cells[5]).text().trim()) || 0;
           const losses = parseInt($(cells[6]).text().trim()) || 0;
-          // Column 7 is ties, column 8 is win%
-          const winPctText = $(cells[8]).text().trim().replace('%', '');
-          const winPercentage = parseFloat(winPctText) || 0;
+          
+          // Find win percentage - look for column containing '%'
+          let winPercentage = 0;
+          for (let i = 7; i < cells.length; i++) {
+            const text = $(cells[i]).text().trim();
+            if (text.includes('%')) {
+              winPercentage = parseFloat(text.replace('%', '')) || 0;
+              break;
+            }
+          }
+          
+          // Fallback: calculate from wins/losses if not found
+          if (winPercentage === 0 && (wins > 0 || losses > 0)) {
+            winPercentage = (wins / (wins + losses)) * 100;
+          }
           
           return {
             schoolId,
