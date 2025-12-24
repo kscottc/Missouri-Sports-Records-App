@@ -1,0 +1,147 @@
+Architecture (Clean, Reusable)
+
+Think in three layers, not one giant script:
+
+Resolver
+
+Input: "Liberal High School"
+
+Output: { "school": "Liberal", "team_id": 412 }
+
+Scraper
+
+Input: team_id
+
+Output: list of games / PF / PA / W-L
+
+Aggregator
+
+Input: arbitrary list of schools
+
+Output: standings table, CSV, DB rows
+
+Once built, you never touch #1 again unless MSHSAA changes HTML.
+
+Step 1: Programmatic School → Team ID Lookup
+Conceptual flow
+
+Submit search query
+
+Parse results table
+
+Pick the best match (not “contains Liberal” blindly)
+
+Minimal Python example
+import requests
+from bs4 import BeautifulSoup
+from urllib.parse import urlparse, parse_qs
+
+SEARCH_URL = "https://www.mshsaa.org/MySchool/Search.aspx"
+
+def find_team_id(school_name):
+    params = {
+        "SchoolName": school_name
+    }
+
+    r = requests.get(SEARCH_URL, params=params,
+                     headers={"User-Agent": "Mozilla/5.0"})
+    soup = BeautifulSoup(r.text, "html.parser")
+
+    results = soup.select("a[href*='Schedule.aspx']")
+    if not results:
+        return None
+
+    # Take first reasonable match
+    href = results[0]["href"]
+    parsed = urlparse(href)
+    team_id = parse_qs(parsed.query).get("s", [None])[0]
+
+    return team_id
+
+
+That’s the entire hard part.
+
+Yes, you’ll refine match selection later (school type, city, sport), but this works shockingly well for Missouri schools.
+
+Step 2: Use Arbitrary School Lists
+
+Now your input can be anything:
+
+schools = [
+    "Liberal High School",
+    "Drexel High School",
+    "Appleton City High School",
+    "Some Random School"
+]
+
+resolved = {}
+for s in schools:
+    team_id = find_team_id(s)
+    if team_id:
+        resolved[s] = team_id
+    else:
+        print(f"⚠️  No match for {s}")
+
+
+Boom. Now you have IDs without touching Wikipedia, conferences, or districts.
+
+Step 3: Scrape Results (Same as Before)
+
+You already know this part, but now it’s decoupled:
+
+def fetch_results(team_id, alg=5):
+    url = f"https://www.mshsaa.org/MySchool/Schedule.aspx?s={team_id}&alg={alg}"
+    r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"})
+    soup = BeautifulSoup(r.text, "html.parser")
+
+    games = []
+    table = soup.find("table")
+    for row in table.find_all("tr")[1:]:
+        cols = [c.text.strip() for c in row.find_all("td")]
+        games.append(cols)
+    return games
+
+Why This Scales Cleanly
+
+Any list of schools
+
+Any sport (alg swap)
+
+Any grouping (conference, district, rivals, playoff watchlist)
+
+Same code path
+
+You could literally feed it:
+
+“All schools within 50 miles”
+
+“Every team we might see in districts”
+
+“Every team with a winning record”
+
+No rework.
+
+Things That Will Bite You (So You’re Not Surprised)
+
+Duplicate school names (e.g., “Central” — always filter by city)
+
+Inactive programs (search returns nothing)
+
+Sport mismatch (a school exists but not for that sport)
+
+HTML changes once every few years
+
+None are fatal. All are handleable.
+
+If You Want to Be Extra Clean (You Probably Do)
+
+Cache the resolver results in SQLite:
+
+schools
+--------
+school_name
+team_id
+last_verified
+
+
+Resolve once. Reuse forever. Sleep well.
