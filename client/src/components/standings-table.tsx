@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { SchoolStanding } from "@shared/schema";
 
-type SortField = "schoolName" | "wins" | "losses" | "winPercentage" | "confWins" | "confLosses" | "pointsFor" | "pointsAgainst" | "ppg" | "oppg";
+type SortField = "schoolName" | "wins" | "losses" | "winPercentage" | "confWins" | "confLosses" | "confWinPct" | "pointsFor" | "pointsAgainst" | "ppg" | "oppg";
 type SortDirection = "asc" | "desc";
 
 interface StandingsTableProps {
@@ -45,6 +45,11 @@ export function StandingsTable({
       } else if (sortField === "confLosses") {
         aVal = a.conferenceRecord?.losses ?? 0;
         bVal = b.conferenceRecord?.losses ?? 0;
+      } else if (sortField === "confWinPct") {
+        const aTotal = (a.conferenceRecord?.wins ?? 0) + (a.conferenceRecord?.losses ?? 0);
+        const bTotal = (b.conferenceRecord?.wins ?? 0) + (b.conferenceRecord?.losses ?? 0);
+        aVal = aTotal > 0 ? (a.conferenceRecord?.wins ?? 0) / aTotal : 0;
+        bVal = bTotal > 0 ? (b.conferenceRecord?.wins ?? 0) / bTotal : 0;
       } else {
         aVal = a[sortField];
         bVal = b[sortField];
@@ -218,6 +223,17 @@ export function StandingsTable({
                   <Button
                     variant="ghost"
                     className="p-0 h-auto font-medium hover:bg-transparent"
+                    onClick={() => handleSort("confWinPct")}
+                    data-testid="sort-conf-pct"
+                  >
+                    Conf %
+                    <SortIcon field="confWinPct" />
+                  </Button>
+                </TableHead>
+                <TableHead className="text-right">
+                  <Button
+                    variant="ghost"
+                    className="p-0 h-auto font-medium hover:bg-transparent"
                     onClick={() => handleSort("pointsFor")}
                     data-testid="sort-pf"
                   >
@@ -300,6 +316,14 @@ export function StandingsTable({
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums text-muted-foreground">
                     {standing.conferenceRecord?.losses ?? 0}
+                  </TableCell>
+                  <TableCell className="text-right font-mono tabular-nums text-muted-foreground">
+                    {(() => {
+                      const wins = standing.conferenceRecord?.wins ?? 0;
+                      const losses = standing.conferenceRecord?.losses ?? 0;
+                      const total = wins + losses;
+                      return total > 0 ? ((wins / total) * 100).toFixed(1) + "%" : "-";
+                    })()}
                   </TableCell>
                   <TableCell className="text-right font-mono tabular-nums">
                     {standing.pointsFor}
