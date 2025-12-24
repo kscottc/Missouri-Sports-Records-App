@@ -59,12 +59,14 @@ const KNOWN_SCHOOLS: SchoolSearchResult[] = [
   { id: 20, name: "Appleton City High School", city: "Appleton City" },
   { id: 22, name: "Archie High School", city: "Archie" },
   { id: 306, name: "Green Ridge High School", city: "Green Ridge" },
+  { id: 327, name: "Jasper High School", city: "Jasper" },
   { id: 335, name: "Lakeland High School", city: "Deepwater" },
   { id: 345, name: "Lincoln High School", city: "Lincoln" },
+  { id: 367, name: "Midway High School", city: "Cleveland" },
   { id: 406, name: "Osceola High School", city: "Osceola" },
   { id: 424, name: "Rich Hill High School", city: "Rich Hill" },
-  { id: 125, name: "Drexel High School", city: "Drexel" },
-  { id: 412, name: "Liberal High School", city: "Liberal" },
+  { id: 275, name: "Drexel High School", city: "Drexel" },
+  { id: 342, name: "Liberal High School", city: "Liberal" },
   { id: 388, name: "Nevada High School", city: "Nevada" },
   { id: 147, name: "El Dorado Springs High School", city: "El Dorado Springs" },
   { id: 285, name: "Lamar High School", city: "Lamar" },
@@ -206,55 +208,53 @@ export async function fetchSchoolStandings(
     if (districtHtml) {
       const $ = cheerio.load(districtHtml);
       
-      // Extract school name from page header
-      let schoolName = $("h1").first().text().trim() || `School ${schoolId}`;
+      // Find all table rows with hidden school ID inputs
+      const rows = $("tr").filter((_, el) => {
+        const hiddenInput = $(el).find("input[type='hidden'][id*='hfSchoolID']");
+        if (hiddenInput.length) {
+          const rowSchoolId = parseInt(hiddenInput.attr("value") || "0");
+          return rowSchoolId === schoolId;
+        }
+        return false;
+      });
       
-      // Find the standings table
-      const table = $("table").first();
-      
-      if (table.length) {
-        // Find this school's row in the table
-        const rows = table.find("tr");
+      if (rows.length > 0) {
+        const row = $(rows[0]);
+        const cells = row.find("td");
         
-        for (let i = 0; i < rows.length; i++) {
-          const row = $(rows[i]);
-          const link = row.find(`a[href*="Schedule.aspx?s=${schoolId}"]`);
+        if (cells.length >= 8) {
+          // Table format: School | PF | PA | PPG | OPPG | Wins | Losses | Ties | Win%
+          const schoolCell = $(cells[0]);
+          const name = schoolCell.find("a").text().trim();
+          const logoImg = schoolCell.find("img");
+          const logoUrl = logoImg.attr("src") 
+            ? (logoImg.attr("src")?.startsWith('http') 
+                ? logoImg.attr("src") 
+                : `https://www.mshsaa.org${logoImg.attr("src")?.startsWith('/') ? '' : '/'}${logoImg.attr("src")}`)
+            : undefined;
           
-          if (link.length) {
-            const cells = row.find("td");
-            
-            if (cells.length >= 8) {
-              // Table format: School | PF | PA | PPG | OPPG | Wins | Losses | Win%
-              const schoolCell = $(cells[0]);
-              const name = schoolCell.text().trim();
-              const logoImg = schoolCell.find("img");
-              const logoUrl = logoImg.attr("src") 
-                ? `https://www.mshsaa.org${logoImg.attr("src")?.startsWith('/') ? '' : '/'}${logoImg.attr("src")}`
-                : undefined;
-              
-              const pointsFor = parseFloat($(cells[1]).text().trim()) || 0;
-              const pointsAgainst = parseFloat($(cells[2]).text().trim()) || 0;
-              const ppg = parseFloat($(cells[3]).text().trim()) || 0;
-              const oppg = parseFloat($(cells[4]).text().trim()) || 0;
-              const wins = parseInt($(cells[5]).text().trim()) || 0;
-              const losses = parseInt($(cells[6]).text().trim()) || 0;
-              const winPctText = $(cells[7]).text().trim().replace('%', '');
-              const winPercentage = parseFloat(winPctText) || 0;
-              
-              return {
-                schoolId,
-                schoolName: name || schoolName,
-                logoUrl,
-                pointsFor,
-                pointsAgainst,
-                ppg,
-                oppg,
-                wins,
-                losses,
-                winPercentage,
-              };
-            }
-          }
+          const pointsFor = parseFloat($(cells[1]).text().trim()) || 0;
+          const pointsAgainst = parseFloat($(cells[2]).text().trim()) || 0;
+          const ppg = parseFloat($(cells[3]).text().trim()) || 0;
+          const oppg = parseFloat($(cells[4]).text().trim()) || 0;
+          const wins = parseInt($(cells[5]).text().trim()) || 0;
+          const losses = parseInt($(cells[6]).text().trim()) || 0;
+          // Column 7 is ties, column 8 is win%
+          const winPctText = $(cells[8]).text().trim().replace('%', '');
+          const winPercentage = parseFloat(winPctText) || 0;
+          
+          return {
+            schoolId,
+            schoolName: name || `School ${schoolId}`,
+            logoUrl,
+            pointsFor,
+            pointsAgainst,
+            ppg,
+            oppg,
+            wins,
+            losses,
+            winPercentage,
+          };
         }
       }
     }
@@ -266,56 +266,29 @@ export async function fetchSchoolStandings(
     if (scheduleHtml) {
       const $ = cheerio.load(scheduleHtml);
       
-      const schoolName = $("h1").first().text().trim() || `School ${schoolId}`;
+      // Get school name from page title (format: "MSHSAA [School Name] [Sport] Schedule")
+      const title = $("title").text().trim();
+      const titleMatch = title.match(/MSHSAA\s+(.+?)\s+(?:Boys|Girls)?\s*(?:Basketball|Football|Baseball|Softball|Soccer|Volleyball)/i);
+      const schoolName = titleMatch ? titleMatch[1].trim() : `School ${schoolId}`;
       
-      // Look for season record like "Season Record: (3-3)"
-      const recordMatch = scheduleHtml.match(/Season Record:\s*\((\d+)-(\d+)\)/i);
+      // Look for season record - format varies: "Season Record: (3-3)" or just numbers
+      const recordMatch = scheduleHtml.match(/Season Record[:\s]*\(?(\d+)-(\d+)\)?/i);
       const wins = recordMatch ? parseInt(recordMatch[1]) : 0;
       const losses = recordMatch ? parseInt(recordMatch[2]) : 0;
       
-      // Extract scores from game results
-      let pointsFor = 0;
-      let pointsAgainst = 0;
-      let gamesWithScores = 0;
-      
-      // Find game rows in the schedule table
-      const gameRows = $("table tr").filter((_, el) => {
-        const text = $(el).text();
-        return text.includes("Win") || text.includes("Loss");
-      });
-      
-      gameRows.each((_, row) => {
-        const text = $(row).text();
-        // Look for scores like "Win 44 - 51" or "Loss 38 - 42"
-        const scoreMatch = text.match(/(?:Win|Loss)\s+(\d+)\s*-\s*(\d+)/i);
-        if (scoreMatch) {
-          const isWin = text.toLowerCase().includes("win");
-          const score1 = parseInt(scoreMatch[1]);
-          const score2 = parseInt(scoreMatch[2]);
-          
-          if (isWin) {
-            pointsFor += score1;
-            pointsAgainst += score2;
-          } else {
-            pointsFor += score1;
-            pointsAgainst += score2;
-          }
-          gamesWithScores++;
-        }
-      });
-      
+      // Calculate win percentage
       const totalGames = wins + losses;
-      const ppg = gamesWithScores > 0 ? pointsFor / gamesWithScores : 0;
-      const oppg = gamesWithScores > 0 ? pointsAgainst / gamesWithScores : 0;
       const winPercentage = totalGames > 0 ? (wins / totalGames) * 100 : 0;
       
+      // For schedule page, we don't have aggregated PF/PA stats readily available
+      // Return basic record data
       return {
         schoolId,
         schoolName,
-        pointsFor,
-        pointsAgainst,
-        ppg,
-        oppg,
+        pointsFor: 0,
+        pointsAgainst: 0,
+        ppg: 0,
+        oppg: 0,
         wins,
         losses,
         winPercentage,
