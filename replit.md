@@ -59,6 +59,8 @@ shared/
 ```
 
 ## Recent Changes
+- 2024-12-24: Added conference record feature - displays Conf W/L columns in standings table calculated from head-to-head games between teams in the same list
+- 2024-12-24: Conference records respect level filter (Varsity/JV/JH) using data-level attribute filtering
 - 2024-12-24: Fixed school ID mappings (Drexel=275, Liberal=342) in KNOWN_SCHOOLS
 - 2024-12-24: Fixed win percentage parsing to handle variable table structures (with/without ties column)
 - 2024-12-24: Improved scraper to use hidden school ID inputs for accurate data matching
