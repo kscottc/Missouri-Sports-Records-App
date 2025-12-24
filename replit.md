@@ -13,10 +13,11 @@ A web application for creating custom school standings pages from MSHSAA (Missou
 ## Key Features
 1. **School Search**: Search from known Missouri high schools with partial matching
 2. **Manual ID Entry**: Add any school by MSHSAA ID for schools not in the search list
-3. **Sport Filters**: Filter by sport, gender (Boys/Girls/Co-ed), level (Varsity/JV/JH), and season
+3. **Sport Filters**: Filter by sport, gender (Boys/Girls/Co-ed), and level (Varsity/JV/JH)
 4. **Saved Lists**: Create, edit, and delete custom school lists with names
 5. **Standings Table**: View sortable standings with W-L, PF, PA, PPG, OPPG, Win%
 6. **Export**: Download standings as CSV
+7. **Current Season Only**: Always uses current/most recent season data
 
 ## Project Architecture
 

@@ -6,10 +6,8 @@ import {
   Trash2, 
   RefreshCw, 
   Loader2, 
-  Settings,
   TrendingUp,
-  List as ListIcon,
-  Calendar
+  List as ListIcon
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -59,7 +57,6 @@ export default function ListView() {
   const [editSportName, setEditSportName] = useState("");
   const [editGender, setEditGender] = useState("");
   const [editLevel, setEditLevel] = useState("");
-  const [editSeason, setEditSeason] = useState("");
   const [editSchools, setEditSchools] = useState<SchoolSearchResult[]>([]);
 
   const { data: list, isLoading: listLoading, error: listError } = useQuery<SchoolList>({
@@ -88,7 +85,6 @@ export default function ListView() {
         description: editDescription || undefined,
         sportId,
         level: editLevel,
-        season: editSeason,
         schoolIds: editSchools.map(s => s.id),
       };
       
@@ -143,7 +139,6 @@ export default function ListView() {
     setEditSportName(sport?.name || "Basketball");
     setEditGender(sport?.gender || "Boys");
     setEditLevel(list.level);
-    setEditSeason(list.season);
     setEditSchools((list.schoolIds as number[]).map(id => ({ 
       id, 
       name: standings?.find(s => s.schoolId === id)?.schoolName || `School ${id}`,
@@ -244,10 +239,6 @@ export default function ListView() {
                 <ListIcon className="h-3 w-3" />
                 {list.level}
               </Badge>
-              <Badge variant="secondary" className="gap-1">
-                <Calendar className="h-3 w-3" />
-                {list.season}
-              </Badge>
               <Badge variant="outline">
                 {(list.schoolIds as number[]).length} schools
               </Badge>
@@ -316,11 +307,9 @@ export default function ListView() {
                   sportName={editSportName}
                   gender={editGender}
                   level={editLevel}
-                  season={editSeason}
                   onSportNameChange={setEditSportName}
                   onGenderChange={setEditGender}
                   onLevelChange={setEditLevel}
-                  onSeasonChange={setEditSeason}
                 />
                 
                 <div className="space-y-2">

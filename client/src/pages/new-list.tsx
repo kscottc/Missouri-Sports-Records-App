@@ -11,7 +11,7 @@ import { SchoolSearch } from "@/components/school-search";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { getSportIdByNameAndGender, SEASONS } from "@/lib/constants";
+import { getSportIdByNameAndGender } from "@/lib/constants";
 import type { SchoolSearchResult, SchoolList } from "@shared/schema";
 import { Link } from "wouter";
 
@@ -24,7 +24,6 @@ export default function NewList() {
   const [sportName, setSportName] = useState("Basketball");
   const [gender, setGender] = useState("Boys");
   const [level, setLevel] = useState("Varsity");
-  const [season, setSeason] = useState(SEASONS[0]);
   const [selectedSchools, setSelectedSchools] = useState<SchoolSearchResult[]>([]);
 
   const createListMutation = useMutation({
@@ -37,7 +36,6 @@ export default function NewList() {
         description: description || undefined,
         sportId,
         level,
-        season,
         schoolIds: selectedSchools.map(s => s.id),
       };
       
@@ -143,7 +141,7 @@ export default function NewList() {
           <CardHeader>
             <CardTitle>Sport Settings</CardTitle>
             <CardDescription>
-              Select the sport, level, and season for this standings list
+              Select the sport and level for this standings list
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -151,11 +149,9 @@ export default function NewList() {
               sportName={sportName}
               gender={gender}
               level={level}
-              season={season}
               onSportNameChange={setSportName}
               onGenderChange={setGender}
               onLevelChange={setLevel}
-              onSeasonChange={setSeason}
             />
           </CardContent>
         </Card>

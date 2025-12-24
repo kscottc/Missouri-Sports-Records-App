@@ -36,16 +36,6 @@ export const SPORTS = [
 
 export const LEVELS = ["Varsity", "Junior Varsity", "Junior High"] as const;
 
-export const SEASONS = [
-  "2025-2026",
-  "2024-2025", 
-  "2023-2024",
-  "2022-2023",
-  "2021-2022",
-  "2020-2021",
-  "2019-2020",
-] as const;
-
 // Saved school lists - persisted configurations
 export const schoolLists = pgTable("school_lists", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -53,7 +43,6 @@ export const schoolLists = pgTable("school_lists", {
   description: text("description"),
   sportId: integer("sport_id").notNull(),
   level: text("level").notNull().default("Varsity"),
-  season: text("season").notNull(),
   schoolIds: jsonb("school_ids").$type<number[]>().notNull().default([]),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),

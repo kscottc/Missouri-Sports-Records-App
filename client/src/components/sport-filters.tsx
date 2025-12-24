@@ -7,34 +7,27 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { 
-  SPORTS, 
   LEVELS, 
-  SEASONS, 
   getUniqueSportNames, 
   getGendersForSport,
-  getSportIdByNameAndGender 
 } from "@/lib/constants";
 
 interface SportFiltersProps {
   sportName: string;
   gender: string;
   level: string;
-  season: string;
   onSportNameChange: (name: string) => void;
   onGenderChange: (gender: string) => void;
   onLevelChange: (level: string) => void;
-  onSeasonChange: (season: string) => void;
 }
 
 export function SportFilters({
   sportName,
   gender,
   level,
-  season,
   onSportNameChange,
   onGenderChange,
   onLevelChange,
-  onSeasonChange,
 }: SportFiltersProps) {
   const sportNames = getUniqueSportNames();
   const availableGenders = sportName ? getGendersForSport(sportName) : [];
@@ -50,7 +43,7 @@ export function SportFilters({
   };
 
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+    <div className="grid grid-cols-3 gap-4">
       <div className="space-y-2">
         <Label htmlFor="sport">Sport</Label>
         <Select value={sportName} onValueChange={handleSportChange}>
@@ -97,22 +90,6 @@ export function SportFilters({
             {LEVELS.map((l) => (
               <SelectItem key={l} value={l} data-testid={`option-level-${l}`}>
                 {l}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="season">Season</Label>
-        <Select value={season} onValueChange={onSeasonChange}>
-          <SelectTrigger id="season" data-testid="select-season">
-            <SelectValue placeholder="Select season" />
-          </SelectTrigger>
-          <SelectContent>
-            {SEASONS.map((s) => (
-              <SelectItem key={s} value={s} data-testid={`option-season-${s}`}>
-                {s}
               </SelectItem>
             ))}
           </SelectContent>
